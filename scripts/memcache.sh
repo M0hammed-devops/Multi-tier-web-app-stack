@@ -1,0 +1,1 @@
+echo "memcache.sh placeholder: nothing installed yet"

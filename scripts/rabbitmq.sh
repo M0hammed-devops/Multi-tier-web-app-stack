@@ -1,0 +1,1 @@
+echo "rabbitmq.sh placeholder: nothing installed yet"

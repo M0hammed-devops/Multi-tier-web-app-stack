@@ -60,7 +60,7 @@ EOF
     app01.vm.hostname = "app01"
     app01.vm.network "private_network", ip: "192.168.56.12"
     app01.vm.provider "virtualbox" do |vb|
-      vb.memory = "800"
+      vb.memory = "1024"
     end
     app01.vm.provision "shell", path: "scripts/tomcat.sh"
   end

@@ -1,69 +1,58 @@
 #!/bin/bash
-TOMURL="https://archive.apache.org/dist/tomcat/tomcat-10/v10.0.27/bin/apache-tomcat-10.0.27.tar.gz"
-dnf -y install java-17-openjdk java-17-openjdk-devel
-dnf install git wget unzip zip -y
-cd /tmp/
-wget $TOMURL -O tomcatbin.tar.gz
-EXTOUT=`tar xzvf tomcatbin.tar.gz`
-TOMDIR=`echo $EXTOUT | cut -d '/' -f1`
-useradd --shell /sbin/nologin tomcat
-rsync -avzh /tmp/$TOMDIR/ /usr/local/tomcat/
-chown -R tomcat.tomcat /usr/local/tomcat
 
-rm -rf /etc/systemd/system/tomcat.service
+export DEBIAN_FRONTEND=noninteractive
+apt update
+apt install -y openjdk-17-jdk git maven wget unzip
 
-cat <<EOT>> /etc/systemd/system/tomcat.service
+cd /tmp
+if [ -f /vagrant/apache-tomcat-10.0.27.tar.gz ]; then
+  cp /vagrant/apache-tomcat-10.0.27.tar.gz /tmp/
+else
+  wget --tries=5 --timeout=30 https://archive.apache.org/dist/tomcat/tomcat-10/v10.0.27/bin/apache-tomcat-10.0.27.tar.gz
+fi
+tar xzf apache-tomcat-10.0.27.tar.gz
+
+id tomcat &>/dev/null || useradd --home-dir /usr/local/tomcat10 --shell /sbin/nologin tomcat
+rm -rf /usr/local/tomcat10
+mkdir -p /usr/local/tomcat10
+cp -r /tmp/apache-tomcat-10.0.27/* /usr/local/tomcat10/
+chown -R tomcat:tomcat /usr/local/tomcat10
+
+cat > /etc/systemd/system/tomcat.service <<EOF
 [Unit]
 Description=Tomcat
 After=network.target
 
 [Service]
-
 User=tomcat
 Group=tomcat
-
-WorkingDirectory=/usr/local/tomcat
-
-#Environment=JRE_HOME=/usr/lib/jvm/jre
-Environment=JAVA_HOME=/usr/lib/jvm/jre
-
-Environment=CATALINA_PID=/var/tomcat/%i/run/tomcat.pid
-Environment=CATALINA_HOME=/usr/local/tomcat
-Environment=CATALINE_BASE=/usr/local/tomcat
-
-ExecStart=/usr/local/tomcat/bin/catalina.sh run
-ExecStop=/usr/local/tomcat/bin/shutdown.sh
-
-
+WorkingDirectory=/usr/local/tomcat10
+Environment=JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+Environment=CATALINA_HOME=/usr/local/tomcat10
+Environment=CATALINA_BASE=/usr/local/tomcat10
+ExecStart=/usr/local/tomcat10/bin/catalina.sh run
+ExecStop=/usr/local/tomcat10/bin/shutdown.sh
 RestartSec=10
 Restart=always
 
 [Install]
 WantedBy=multi-user.target
-
-EOT
+EOF
 
 systemctl daemon-reload
-systemctl start tomcat
 systemctl enable tomcat
-cd /tmp/
-wget https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.zip
-unzip apache-maven-3.9.9-bin.zip
-cp -r apache-maven-3.9.9 /usr/local/maven3.9
+
+rm -rf /tmp/vprofile-project
+git clone -b local https://github.com/hkhcoder/vprofile-project.git /tmp/vprofile-project
+cd /tmp/vprofile-project
+
+sed -i 's/^jdbc.password=.*/jdbc.password=512227/' src/main/resources/application.properties
+
 export MAVEN_OPTS="-Xmx512m"
+mvn install -DskipTests
 
-git clone -b local https://github.com/hkhcoder/vprofile-project.git
-cd vprofile-project
-/usr/local/maven3.9/bin/mvn install
 systemctl stop tomcat
-sleep 20
-rm -rf /usr/local/tomcat/webapps/ROOT*
-cp target/vprofile-v2.war /usr/local/tomcat/webapps/ROOT.war
+rm -rf /usr/local/tomcat10/webapps/ROOT*
+cp target/vprofile-v2.war /usr/local/tomcat10/webapps/ROOT.war
+chown tomcat:tomcat /usr/local/tomcat10/webapps/ROOT.war
 systemctl start tomcat
-sleep 20
-systemctl stop firewalld
-systemctl disable firewalld
-#cp /vagrant/application.properties /usr/local/tomcat/webapps/ROOT/WEB-INF/classes/application.properties
-systemctl restart tomcat
-  
-
